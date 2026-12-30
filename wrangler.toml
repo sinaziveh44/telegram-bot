@@ -6,7 +6,7 @@ workers_dev = true
 
 [[kv_namespaces]]
 binding = "BOT_KV"
-id = "ENTER-KV-ID"
+id = "4e6fb00060b5461fb5a9712bbc6b467e"
 
 [assets]
 directory = "./public"
