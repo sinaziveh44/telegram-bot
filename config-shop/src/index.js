@@ -517,6 +517,34 @@ async function showMyOrders(env, chatId, userId, messageId) {
   await send(env, chatId, `سفارش‌های اخیرت:\n\n${lines.join("\n\n")}`, keyboard(rows));
 }
 
+// App URLs may be "github:owner/repo:asset-suffix"; resolve to the latest
+// release asset so download links never go stale.
+async function resolveAppUrl(url) {
+  const m = String(url || "").match(/^github:([^/]+)\/([^:]+):(.+)$/);
+  if (!m) return url;
+  const [, owner, repo, suffix] = m;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
+      headers: { "user-agent": "telegram-config-shop", accept: "application/vnd.github+json" },
+    });
+    const data = await res.json();
+    const asset = (data.assets || []).find(
+      (a) => a.name.endsWith(suffix) && !a.name.includes("fdroid")
+    );
+    if (asset) return asset.browser_download_url;
+  } catch {}
+  return `https://github.com/${owner}/${repo}/releases/latest`;
+}
+
+const DEFAULT_APPS = [
+  ["v2rayNG اندروید (Universal)", "github:2dust/v2rayNG:_universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["PattNG اندروید (Universal)", "github:patterniha/PattNG:_universal.apk", "نسخه یونیورسال؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["Hiddify اندروید (Universal)", "github:hiddify/hiddify-app:Hiddify-Android-universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["Streisand آیفون", "https://apps.apple.com/us/app/streisand/id6450534064", "نسخه رسمی آیفون و آیپد از اپ‌استور"],
+  ["PattN ویندوز", "github:patterniha/PattN:PattN-windows-64.zip", "نسخه رسمی ویندوز ۶۴ بیتی؛ فایل زیپ را استخراج و اجرا کنید"],
+  ["Hiddify ویندوز", "github:hiddify/hiddify-app:Hiddify-Windows-Setup-x64.exe", "نسخه رسمی ویندوز"],
+];
+
 async function showApps(env, chatId, messageId) {
   const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const { results } = await env.DB.prepare(
@@ -559,7 +587,7 @@ async function showApp(env, chatId, appId, messageId) {
     chatId,
     caption,
     keyboard([
-      [{ text: "⬇️ دانلود نرم‌افزار", url: app.url }],
+      [{ text: "⬇️ دانلود نرم‌افزار", url: await resolveAppUrl(app.url) }],
       [{ text: "⬅️ بازگشت به نرم‌افزارها", callback_data: "apps" }],
     ])
   );
@@ -1031,6 +1059,21 @@ async function handleMessage(env, message) {
       return;
     }
 
+    if (command === "/syncapps") {
+      await env.DB.prepare("DELETE FROM apps").run();
+      const statements = DEFAULT_APPS.map(([title, url, description], i) =>
+        env.DB.prepare(
+          "INSERT INTO apps (title, url, description, sort) VALUES (?, ?, ?, ?)"
+        ).bind(title, url, description, i)
+      );
+      await env.DB.batch(statements);
+      await send(
+        env,
+        chatId,
+        "لیست نرم‌افزارها به‌روز شد ✅\nنسخه‌های اندروید یونیورسال (قابل نصب روی همه دستگاه‌ها) + PattNG اندروید و PattN ویندوز اضافه شدند.\nبا /applist بررسی کن."
+      );
+      return;
+    }
     if (command === "/addapp") {
       const [title, url, ...descParts] = argText.split("|").map((s) => s.trim());
       if (!title || !/^https?:\/\//i.test(url || "")) {
