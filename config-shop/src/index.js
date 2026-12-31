@@ -517,6 +517,41 @@ async function serveSubscription(env, orderId, sig, request) {
   const total = Math.round(Number(row.data_gb || 0) * 1024 ** 3);
   const deliveredAt = Date.parse(String(row.updated_at).replace(" ", "T") + "Z") || Date.now();
   const expire = Math.floor(deliveredAt / 1000) + Number(row.duration_days || 30) * 86400;
+
+  // Some clients (v2rayNG/PattNG) show usage from info entries inside the
+  // subscription body. Replace the upstream "Unlimited" info entries with
+  // one showing this plan's real volume and remaining days.
+  try {
+    const trimmed = body.trim();
+    const isBase64 = /^[A-Za-z0-9+/=\s]+$/.test(trimmed) && !trimmed.includes("://");
+    let text = trimmed;
+    if (isBase64) {
+      const bin = atob(trimmed.replace(/\s/g, ""));
+      text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    }
+    if (text.includes("://")) {
+      const daysLeft = Math.max(Math.ceil((expire * 1000 - Date.now()) / 86400000), 0);
+      const usedGb = (download / 1024 ** 3).toFixed(2);
+      const remark = encodeURIComponent(
+        `📊 حجم: ${usedGb} از ${row.data_gb} گیگ | ${daysLeft} روز باقی‌مانده`
+      );
+      const infoLine =
+        `vless://00000000-0000-0000-0000-000000000000@0.0.0.0:1?encryption=none&type=ws#${remark}`;
+      const lines = text
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .filter((l) => {
+          let r = l;
+          try { r = decodeURIComponent(l); } catch {}
+          return !/remaining|unlimited|expire/i.test(r);
+        });
+      const out = [infoLine, ...lines].join("\n");
+      body = isBase64
+        ? btoa(String.fromCharCode(...new TextEncoder().encode(out)))
+        : out;
+    }
+  } catch {}
   return new Response(body, {
     headers: {
       "content-type": "text/plain; charset=utf-8",
