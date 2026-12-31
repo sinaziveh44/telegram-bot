@@ -195,6 +195,7 @@ function mainMenu(env) {
   return keyboard([
     [{ text: "🛒 خرید کانفیگ", callback_data: "plans" }],
     [{ text: "📱 نرم‌افزارها", callback_data: "apps" }],
+    [{ text: "📊 میزان مصرف", callback_data: "usage" }],
     [
       { text: "📦 سفارش‌های من", callback_data: "myorders" },
       { text: "🛟 پشتیبانی", callback_data: "support" },
@@ -512,9 +513,118 @@ async function showMyOrders(env, chatId, userId, messageId) {
   );
   const rows = results
     .filter((o) => o.status === "delivered")
-    .map((o) => [{ text: `📋 دریافت دوباره کانفیگ #${o.id}`, callback_data: `resend:${o.id}` }]);
+    .flatMap((o) => [
+      [{ text: `📊 میزان مصرف #${o.id}`, callback_data: `usage:${o.id}` }],
+      [{ text: `📋 دریافت دوباره کانفیگ #${o.id}`, callback_data: `resend:${o.id}` }],
+    ]);
   rows.push([{ text: "⬅️ بازگشت", callback_data: "menu" }]);
   await send(env, chatId, `سفارش‌های اخیرت:\n\n${lines.join("\n\n")}`, keyboard(rows));
+}
+
+function formatBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (!n) return "۰";
+  const units = ["بایت", "کیلوبایت", "مگابایت", "گیگابایت", "ترابایت"];
+  const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+  const value = n / 1024 ** i;
+  return `${value.toLocaleString("fa-IR", { maximumFractionDigits: 2 })} ${units[i]}`;
+}
+
+async function fetchUsage(content) {
+  const url = String(content || "").trim().split("\n")[0].trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const res = await fetch(url, {
+      headers: { "user-agent": "v2rayNG/1.8.5" },
+      redirect: "follow",
+    });
+    const header =
+      res.headers.get("subscription-userinfo") ||
+      res.headers.get("Subscription-Userinfo") ||
+      "";
+    if (!header) return null;
+    const info = {};
+    for (const part of header.split(";")) {
+      const [k, v] = part.split("=").map((x) => x && x.trim());
+      if (k) info[k] = Number(v || 0);
+    }
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+async function showUsage(env, chatId, userId, orderId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
+  let row;
+  if (orderId) {
+    row = await env.DB.prepare(
+      `SELECT o.id, p.title AS plan_title, c.content FROM orders o
+         JOIN plans p ON p.id = o.plan_id
+         JOIN configs c ON c.id = o.config_id
+        WHERE o.id = ? AND o.user_id = ? AND o.status = 'delivered'`
+    ).bind(orderId, userId).first();
+  } else {
+    const { results } = await env.DB.prepare(
+      `SELECT o.id, p.title AS plan_title FROM orders o JOIN plans p ON p.id = o.plan_id
+        WHERE o.user_id = ? AND o.status = 'delivered' ORDER BY o.id DESC LIMIT 10`
+    ).bind(userId).all();
+    if (!results.length) {
+      await send(env, chatId, "هنوز کانفیگ تحویل‌شده‌ای نداری. بعد از خرید، میزان مصرفت اینجا نمایش داده می‌شه.", mainMenu(env));
+      return;
+    }
+    if (results.length > 1) {
+      const rows = results.map((o) => [
+        { text: `📊 #${o.id} — ${o.plan_title}`, callback_data: `usage:${o.id}` },
+      ]);
+      rows.push([{ text: "⬅️ بازگشت", callback_data: "menu" }]);
+      await send(env, chatId, "سفارش موردنظرت رو انتخاب کن:", keyboard(rows));
+      return;
+    }
+    return showUsage(env, chatId, userId, results[0].id, messageId);
+  }
+  if (!row) {
+    await send(env, chatId, "سفارش تحویل‌شده‌ای پیدا نشد.", mainMenu(env));
+    return;
+  }
+  const info = await fetchUsage(row.content);
+  const back = keyboard([
+    [{ text: "🔄 به‌روزرسانی", callback_data: `usage:${row.id}` }],
+    [{ text: "⬅️ بازگشت", callback_data: "menu" }],
+  ]);
+  if (!info) {
+    await send(
+      env,
+      chatId,
+      `📊 <b>میزان مصرف سفارش #${row.id}</b>\n\nبرای این کانفیگ اطلاعات مصرف از سمت سرور ارائه نمی‌شه. میزان مصرف رو می‌تونی داخل نرم‌افزارت (مثل v2rayNG) ببینی.`,
+      back
+    );
+    return;
+  }
+  const used = (info.upload || 0) + (info.download || 0);
+  const total = info.total || 0;
+  const lines = [
+    `📊 <b>میزان مصرف سفارش #${row.id}</b>`,
+    esc(row.plan_title),
+    "",
+    `⬇️ دانلود: ${formatBytes(info.download)}`,
+    `⬆️ آپلود: ${formatBytes(info.upload)}`,
+    `📦 مصرف کل: <b>${formatBytes(used)}</b>`,
+  ];
+  if (total > 0) {
+    const remain = Math.max(total - used, 0);
+    const percent = Math.min(Math.round((used / total) * 100), 100);
+    const filled = Math.round(percent / 10);
+    lines.push(`💾 حجم کل: ${formatBytes(total)}`);
+    lines.push(`✅ باقی‌مانده: <b>${formatBytes(remain)}</b>`);
+    lines.push(`${"🟦".repeat(filled)}${"⬜".repeat(10 - filled)} ${percent.toLocaleString("fa-IR")}٪`);
+  }
+  if (info.expire) {
+    const date = new Date(info.expire * 1000);
+    const days = Math.ceil((date - Date.now()) / 86400000);
+    lines.push(`⏳ انقضا: ${date.toLocaleDateString("fa-IR")}${days > 0 ? ` (${days.toLocaleString("fa-IR")} روز دیگر)` : " (منقضی شده)"}`);
+  }
+  await send(env, chatId, lines.join("\n"), back);
 }
 
 async function showApps(env, chatId, messageId) {
@@ -859,6 +969,10 @@ async function handleCallback(env, query) {
   if (data.startsWith("app:")) {
     await answer();
     return showApp(env, chatId, Number(data.slice(4)), messageId);
+  }
+  if (data === "usage" || data.startsWith("usage:")) {
+    await answer();
+    return showUsage(env, chatId, userId, data === "usage" ? null : Number(data.slice(6)), messageId);
   }
   if (data.startsWith("resend:")) {
     const orderId = Number(data.slice(7));
