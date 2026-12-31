@@ -320,7 +320,7 @@ async function releaseOrderConfig(env, orderId) {
     .run();
 }
 
-async function createOrder(env, chatId, userId, planId) {
+async function createOrder(env, chatId, userId, planId, buyer = {}) {
   const plan = await env.DB.prepare("SELECT * FROM plans WHERE id = ? AND active = 1")
     .bind(planId)
     .first();
@@ -372,6 +372,17 @@ async function createOrder(env, chatId, userId, planId) {
     lines.join("\n"),
     keyboard([[{ text: "❌ لغو سفارش", callback_data: `cancel_order:${orderId}` }]])
   );
+
+  // Notify admins immediately when a purchase is requested.
+  const buyerLabel = `${buyer.first_name || ""} ${buyer.username ? "@" + buyer.username : ""} (${userId})`.trim();
+  for (const adminId of adminIds(env)) {
+    if (adminId === userId) continue;
+    await send(
+      env,
+      adminId,
+      `🛒 <b>درخواست خرید جدید — سفارش #${orderId}</b>\nپلن: ${esc(plan.title)}\nمبلغ: ${priceFa(plan.price_toman)}\nخریدار: ${esc(buyerLabel)}\nوضعیت: در انتظار واریز و ارسال رسید`
+    );
+  }
 }
 
 async function submitReceipt(env, message, orderId) {
@@ -867,7 +878,7 @@ async function handleCallback(env, query) {
   }
   if (data.startsWith("buy:")) {
     await answer("در حال ثبت سفارش…");
-    return createOrder(env, chatId, userId, Number(data.slice(4)));
+    return createOrder(env, chatId, userId, Number(data.slice(4)), query.from);
   }
   if (data.startsWith("cancel_order:")) {
     const orderId = Number(data.slice("cancel_order:".length));
