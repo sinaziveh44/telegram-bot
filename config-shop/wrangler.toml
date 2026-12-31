@@ -1,0 +1,26 @@
+name = "telegram-config-shop"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+# Releases unpaid reservations every 30 minutes.
+[triggers]
+crons = ["*/30 * * * *"]
+
+[vars]
+SHOP_NAME = "فروشگاه کانفیگ"
+SUPPORT_USERNAME = ""
+
+# Create the database first:
+#   npx wrangler d1 create telegram-config-shop
+# then paste the returned database_id below.
+[[d1_databases]]
+binding = "DB"
+database_name = "telegram-config-shop"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Secrets (never commit real values):
+#   npx wrangler secret put BOT_TOKEN
+#   npx wrangler secret put WEBHOOK_SECRET
+#   npx wrangler secret put ADMIN_IDS
