@@ -897,9 +897,9 @@ async function handleMessage(env, message) {
     }
 
     if (command === "/fillstock") {
-      const target = Number(normalizeDigits(argText).replace(/[^\\d]/g, ""));
+      const target = Number(normalizeDigits(argText).replace(/[^\d]/g, ""));
       if (!target || target > 10000) {
-        await send(env, chatId, "قالب درست:\\n<code>/fillstock 1000</code>");
+        await send(env, chatId, "قالب درست:\n<code>/fillstock 1000</code>");
         return;
       }
       await fillStock(env, chatId, target);
