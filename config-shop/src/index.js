@@ -116,7 +116,25 @@ async function sendOrEdit(env, chatId, messageId, text, extra = {}) {
 }
 
 function keyboard(rows) {
-  return { reply_markup: { inline_keyboard: rows } };
+  // Glassy colored buttons: blue for menus, green for positive actions,
+  // red for destructive ones, plain (transparent) for back buttons.
+  const styled = rows.map((row) =>
+    row.map((btn) => {
+      if (btn.style) return btn;
+      const text = btn.text || "";
+      if (text.includes("بازگشت") || text.includes("پلن‌ها")) return btn;
+      if (text.includes("رد") && text.includes("❌")) return { ...btn, style: "danger" };
+      if (
+        text.includes("خرید") ||
+        text.includes("دانلود") ||
+        text.includes("تأیید") ||
+        text.includes("پیام به پشتیبانی")
+      )
+        return { ...btn, style: "success" };
+      return { ...btn, style: "primary" };
+    })
+  );
+  return { reply_markup: { inline_keyboard: styled } };
 }
 
 function esc(value) {
