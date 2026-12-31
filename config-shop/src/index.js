@@ -522,6 +522,9 @@ async function adminHelp(env, chatId) {
       "افزودن کانفیگ به موجودی یک پلن:",
       "<code>/addconfig شناسه_پلن</code> بعد کانفیگ‌ها رو هرکدوم در یک خط بفرست.",
       "",
+      "رساندن موجودی همه پلن‌ها به یک عدد با تکرار آخرین کانفیگ هر پلن:",
+      "<code>/fillstock 1000</code>",
+      "",
       "تنظیم کارت پرداخت:",
       "<code>/setcard شماره_کارت|نام صاحب کارت</code>",
       "",
@@ -627,6 +630,61 @@ async function addConfigs(env, chatId, planId, text) {
     if (!delivered) break;
     await send(env, chatId, `سفارش منتظر #${order.id} هم خودکار تحویل داده شد. ✅`);
   }
+}
+
+async function fillStock(env, chatId, target) {
+  const { results: plans } = await env.DB.prepare(
+    `SELECT p.id, p.title,
+        (SELECT c.content FROM configs c WHERE c.plan_id = p.id ORDER BY c.id DESC LIMIT 1) AS content,
+        SUM(CASE WHEN c.status = 'available' THEN 1 ELSE 0 END) AS available
+       FROM plans p LEFT JOIN configs c ON c.plan_id = p.id
+      WHERE p.active = 1
+      GROUP BY p.id ORDER BY p.id`
+  ).all();
+
+  if (!plans.length) {
+    await send(env, chatId, "پلن فعالی پیدا نشد.");
+    return;
+  }
+
+  const lines = [];
+  for (const plan of plans) {
+    const available = Number(plan.available || 0);
+    if (!plan.content) {
+      lines.push(`#${plan.id} ${esc(plan.title)}: کانفیگی ندارد و رد شد.`);
+      continue;
+    }
+    const missing = Math.max(0, target - available);
+    if (missing > 0) {
+      await env.DB.prepare(
+        `WITH RECURSIVE seq(n) AS (
+           SELECT 1
+           UNION ALL
+           SELECT n + 1 FROM seq WHERE n < ?
+         )
+         INSERT INTO configs (plan_id, content)
+         SELECT ?, ? FROM seq`
+      )
+        .bind(missing, plan.id, plan.content)
+        .run();
+    }
+    lines.push(
+      `#${plan.id} ${esc(plan.title)}: موجودی از ${available.toLocaleString("fa-IR")} به ${Math.max(available, target).toLocaleString("fa-IR")} رسید.`
+    );
+
+    // Fulfill paid orders that were waiting for stock.
+    const { results: waiting } = await env.DB.prepare(
+      "SELECT * FROM orders WHERE plan_id = ? AND status = 'approved_no_stock' ORDER BY id"
+    )
+      .bind(plan.id)
+      .all();
+    for (const order of waiting) {
+      const delivered = await deliverOrder(env, order);
+      if (!delivered) break;
+    }
+  }
+
+  await send(env, chatId, ["موجودی پلن‌ها به‌روز شد. ✅", "", ...lines].join("\n"));
 }
 
 async function releaseExpiredReservations(env) {
@@ -835,6 +893,16 @@ async function handleMessage(env, message) {
         chatId,
         `کانفیگ‌های پلن «${esc(plan.title)}» رو بفرست؛ هر کانفیگ در یک خط.\nبرای لغو: /cancel`
       );
+      return;
+    }
+
+    if (command === "/fillstock") {
+      const target = Number(normalizeDigits(argText).replace(/[^\\d]/g, ""));
+      if (!target || target > 10000) {
+        await send(env, chatId, "قالب درست:\\n<code>/fillstock 1000</code>");
+        return;
+      }
+      await fillStock(env, chatId, target);
       return;
     }
 
