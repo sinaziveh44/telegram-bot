@@ -279,7 +279,7 @@ async function showPlan(env, chatId, planId, messageId) {
     plan.data_gb ? `حجم: ${Number(plan.data_gb).toLocaleString("fa-IR")} گیگ` : null,
     plan.duration_days ? `مدت: ${Number(plan.duration_days).toLocaleString("fa-IR")} روز` : null,
     `قیمت: <b>${priceFa(plan.price_toman)}</b>`,
-    plan.stock > 0 ? `موجودی: ${Number(plan.stock).toLocaleString("fa-IR")} عدد` : "❌ فعلاً ناموجود",
+    plan.stock > 0 ? null : "❌ فعلاً ناموجود",
   ].filter(Boolean);
 
   const rows =
