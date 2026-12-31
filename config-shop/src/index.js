@@ -415,8 +415,7 @@ async function submitReceipt(env, message, orderId) {
   await send(
     env,
     chatId,
-    `رسید سفارش <b>#${orderId}</b> دریافت شد. ✅\nبه محض تأیید پرداخت، کانفیگ همین‌جا برات ارسال می‌شه.`,
-    mainMenu(env)
+    `رسید سفارش <b>#${orderId}</b> دریافت شد. ✅\nبه محض تأیید پرداخت، کانفیگ همین‌جا برات ارسال می‌شه.`
   );
 
   const caption = [
@@ -482,7 +481,7 @@ async function deliverOrder(env, order) {
       "",
       "اگه توی اتصال مشکلی داشتی، از بخش پشتیبانی پیام بده.",
     ].join("\n"),
-    mainMenu(env)
+    keyboard([[{ text: "🏠 منوی اصلی", callback_data: "menu" }]])
   );
   return true;
 }
@@ -516,7 +515,7 @@ async function rejectOrder(env, orderId) {
     env,
     order.user_id,
     `پرداخت سفارش <b>#${orderId}</b> تأیید نشد. اگه واریز انجام دادی، با پشتیبانی در تماس باش و رسید رو دوباره بفرست.`,
-    mainMenu(env)
+    keyboard([[{ text: "🏠 منوی اصلی", callback_data: "menu" }]])
   );
   return `سفارش #${orderId} رد شد و کانفیگ به موجودی برگشت.`;
 }
