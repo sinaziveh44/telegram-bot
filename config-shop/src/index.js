@@ -15,9 +15,15 @@ const STATUS_FA = {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    env.WORKER_ORIGIN = url.origin;
 
     if (request.method === "GET" && url.pathname === "/") {
       return json({ ok: true, service: "telegram-config-shop" });
+    }
+
+    const subMatch = url.pathname.match(/^\/sub\/(\d+)\/([a-f0-9]+)$/);
+    if (request.method === "GET" && subMatch) {
+      return serveSubscription(env, Number(subMatch[1]), subMatch[2], request);
     }
 
     if (request.method === "POST" && url.pathname === "/telegram") {
@@ -444,6 +450,71 @@ async function submitReceipt(env, message, orderId) {
   }
 }
 
+// Delivered subscription links go through this worker so clients (Hiddify,
+// PattNG, v2rayNG) show the plan's real volume and expiry instead of
+// "unlimited" from the upstream link.
+async function subSignature(env, orderId, configId) {
+  const data = new TextEncoder().encode(
+    `${orderId}:${configId}:${env.WEBHOOK_SECRET || env.BOT_TOKEN || "skynet"}`
+  );
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+async function deliveryLink(env, orderId, config) {
+  const content = String(config.content || "").trim();
+  if (!env.WORKER_ORIGIN || !/^https?:\/\//i.test(content)) return content;
+  const sig = await subSignature(env, orderId, config.id);
+  return `${env.WORKER_ORIGIN}/sub/${orderId}/${sig}#Skynet`;
+}
+
+async function serveSubscription(env, orderId, sig, request) {
+  const row = await env.DB.prepare(
+    `SELECT o.id, o.config_id, o.updated_at, c.content,
+            p.data_gb, p.duration_days, p.title AS plan_title
+       FROM orders o
+       JOIN configs c ON c.id = o.config_id
+       JOIN plans p ON p.id = o.plan_id
+      WHERE o.id = ? AND o.status = 'delivered'`
+  ).bind(orderId).first();
+  if (!row) return new Response("not found", { status: 404 });
+  const expected = await subSignature(env, row.id, row.config_id);
+  if (sig !== expected) return new Response("unauthorized", { status: 401 });
+
+  const upstreamUrl = String(row.content || "").trim().split("\n")[0].trim();
+  let body = "";
+  let upload = 0;
+  let download = 0;
+  try {
+    const upstream = await fetch(upstreamUrl, {
+      headers: { "user-agent": request.headers.get("user-agent") || "v2rayNG/1.8.5" },
+      redirect: "follow",
+    });
+    body = await upstream.text();
+    const info = upstream.headers.get("subscription-userinfo") || "";
+    for (const part of info.split(";")) {
+      const [k, v] = part.split("=").map((x) => x && x.trim());
+      if (k === "upload") upload = Number(v || 0);
+      if (k === "download") download = Number(v || 0);
+    }
+  } catch {
+    return new Response("upstream unavailable", { status: 502 });
+  }
+
+  const total = Math.round(Number(row.data_gb || 0) * 1024 ** 3);
+  const deliveredAt = Date.parse(String(row.updated_at).replace(" ", "T") + "Z") || Date.now();
+  const expire = Math.floor(deliveredAt / 1000) + Number(row.duration_days || 30) * 86400;
+  return new Response(body, {
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "subscription-userinfo": `upload=${upload}; download=${download}; total=${total}; expire=${expire}`,
+      "profile-title": "Skynet",
+      "profile-update-interval": "12",
+      "cache-control": "no-store",
+    },
+  });
+}
+
 async function deliverOrder(env, order) {
   let config = order.config_id
     ? await env.DB.prepare("SELECT * FROM configs WHERE id = ?").bind(order.config_id).first()
@@ -477,7 +548,7 @@ async function deliverOrder(env, order) {
       `پرداخت سفارش <b>#${order.id}</b> تأیید شد. 🎉`,
       "",
       "کانفیگ شما (برای کپی روش بزنید):",
-      `<code>${esc(config.content)}</code>`,
+      `<code>${esc(await deliveryLink(env, order.id, config))}</code>`,
       "",
       "اگه توی اتصال مشکلی داشتی، از بخش پشتیبانی پیام بده.",
     ].join("\n"),
@@ -918,13 +989,18 @@ async function handleCallback(env, query) {
   if (data.startsWith("resend:")) {
     const orderId = Number(data.slice(7));
     const row = await env.DB.prepare(
-      `SELECT c.content FROM orders o JOIN configs c ON c.id = o.config_id
+      `SELECT o.id, c.id AS config_id, c.content FROM orders o JOIN configs c ON c.id = o.config_id
         WHERE o.id = ? AND o.user_id = ? AND o.status = 'delivered'`
     )
       .bind(orderId, userId)
       .first();
     await answer(row ? "کانفیگ ارسال شد." : "کانفیگی پیدا نشد.");
-    if (row) await send(env, chatId, `<code>${esc(row.content)}</code>`);
+    if (row)
+      await send(
+        env,
+        chatId,
+        `<code>${esc(await deliveryLink(env, row.id, { id: row.config_id, content: row.content }))}</code>`
+      );
     return;
   }
 
