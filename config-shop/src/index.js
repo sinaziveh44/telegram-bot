@@ -567,14 +567,20 @@ async function showApp(env, chatId, appId, messageId) {
 
 async function showSupport(env, chatId, messageId) {
   const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
-  const support = env.SUPPORT_USERNAME ? `@${String(env.SUPPORT_USERNAME).replace(/^@/, "")}` : "";
+  const username = String(env.SUPPORT_USERNAME || "").replace(/^@/, "");
+  const support = username ? `@${username}` : "";
   await send(
     env,
     chatId,
     support
       ? `برای پشتیبانی به ${esc(support)} پیام بده. شماره سفارشت رو هم بنویس تا سریع‌تر رسیدگی بشه.`
       : "پشتیبانی هنوز تنظیم نشده.",
-    mainMenu(env)
+    support
+      ? keyboard([
+          [{ text: "💬 پیام به پشتیبانی", url: `https://t.me/${username}` }],
+          [{ text: "⬅️ بازگشت", callback_data: "menu" }],
+        ])
+      : mainMenu(env)
   );
 }
 

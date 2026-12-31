@@ -9,7 +9,7 @@ crons = ["*/30 * * * *"]
 
 [vars]
 SHOP_NAME = "فروشگاه کانفیگ"
-SUPPORT_USERNAME = ""
+SUPPORT_USERNAME = "F4112"
 
 # Create the database first:
 #   npx wrangler d1 create telegram-config-shop
