@@ -98,6 +98,23 @@ function send(env, chatId, text, extra = {}) {
   });
 }
 
+async function sendOrEdit(env, chatId, messageId, text, extra = {}) {
+  if (messageId) {
+    const edited = await tg(env, "editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      ...extra,
+    });
+    if (edited.ok) return edited;
+    // Editing fails for document/photo messages; replace them instead.
+    await tg(env, "deleteMessage", { chat_id: chatId, message_id: messageId });
+  }
+  return send(env, chatId, text, extra);
+}
+
 function keyboard(rows) {
   return { reply_markup: { inline_keyboard: rows } };
 }
@@ -185,7 +202,8 @@ function mainMenu(env) {
   ]);
 }
 
-async function showMainMenu(env, chatId) {
+async function showMainMenu(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const shop = env.SHOP_NAME || "فروشگاه کانفیگ";
   await send(
     env,
@@ -195,7 +213,8 @@ async function showMainMenu(env, chatId) {
   );
 }
 
-async function showPlans(env, chatId) {
+async function showPlans(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const { results } = await env.DB.prepare(
     `SELECT p.*, COUNT(c.id) AS stock
        FROM plans p
@@ -220,7 +239,8 @@ async function showPlans(env, chatId) {
   await send(env, chatId, "پلن موردنظرت رو انتخاب کن:", keyboard(rows));
 }
 
-async function showPlan(env, chatId, planId) {
+async function showPlan(env, chatId, planId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const plan = await env.DB.prepare(
     `SELECT p.*, COUNT(c.id) AS stock
        FROM plans p
@@ -473,7 +493,8 @@ async function rejectOrder(env, orderId) {
   return `سفارش #${orderId} رد شد و کانفیگ به موجودی برگشت.`;
 }
 
-async function showMyOrders(env, chatId, userId) {
+async function showMyOrders(env, chatId, userId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const { results } = await env.DB.prepare(
     `SELECT o.*, p.title AS plan_title FROM orders o JOIN plans p ON p.id = o.plan_id
       WHERE o.user_id = ? ORDER BY o.id DESC LIMIT 10`
@@ -496,7 +517,8 @@ async function showMyOrders(env, chatId, userId) {
   await send(env, chatId, `سفارش‌های اخیرت:\n\n${lines.join("\n\n")}`, keyboard(rows));
 }
 
-async function showApps(env, chatId) {
+async function showApps(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const { results } = await env.DB.prepare(
     "SELECT * FROM apps WHERE active = 1 ORDER BY sort, id"
   ).all();
@@ -509,7 +531,8 @@ async function showApps(env, chatId) {
   await send(env, chatId, "نرم‌افزار موردنظرت رو انتخاب کن:", keyboard(rows));
 }
 
-async function showApp(env, chatId, appId) {
+async function showApp(env, chatId, appId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const app = await env.DB.prepare("SELECT * FROM apps WHERE id = ? AND active = 1")
     .bind(appId)
     .first();
@@ -528,6 +551,7 @@ async function showApp(env, chatId, appId) {
       parse_mode: "HTML",
       reply_markup: keyboard([[{ text: "⬅️ بازگشت به نرم‌افزارها", callback_data: "apps" }]]),
     });
+    if (messageId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: messageId });
     return;
   }
   await send(
@@ -541,7 +565,8 @@ async function showApp(env, chatId, appId) {
   );
 }
 
-async function showSupport(env, chatId) {
+async function showSupport(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const support = env.SUPPORT_USERNAME ? `@${String(env.SUPPORT_USERNAME).replace(/^@/, "")}` : "";
   await send(
     env,
@@ -598,7 +623,8 @@ async function adminHelp(env, chatId) {
   );
 }
 
-async function showStock(env, chatId) {
+async function showStock(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const { results } = await env.DB.prepare(
     `SELECT p.*,
         SUM(CASE WHEN c.status = 'available' THEN 1 ELSE 0 END) AS available,
@@ -642,7 +668,8 @@ async function showPending(env, chatId) {
   }
 }
 
-async function showStats(env, chatId) {
+async function showStats(env, chatId, messageId) {
+  const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
   const row = await env.DB.prepare(
     `SELECT
        (SELECT COUNT(*) FROM users) AS users,
@@ -768,6 +795,7 @@ async function handleUpdate(env, update) {
 async function handleCallback(env, query) {
   const userId = query.from.id;
   const chatId = query.message?.chat?.id || userId;
+  const messageId = query.message?.message_id;
   const data = query.data || "";
   await upsertUser(env, query.from);
 
@@ -776,15 +804,15 @@ async function handleCallback(env, query) {
 
   if (data === "menu") {
     await answer();
-    return showMainMenu(env, chatId);
+    return showMainMenu(env, chatId, messageId);
   }
   if (data === "plans") {
     await answer();
-    return showPlans(env, chatId);
+    return showPlans(env, chatId, messageId);
   }
   if (data.startsWith("plan:")) {
     await answer();
-    return showPlan(env, chatId, Number(data.slice(5)));
+    return showPlan(env, chatId, Number(data.slice(5)), messageId);
   }
   if (data.startsWith("buy:")) {
     await answer("در حال ثبت سفارش…");
@@ -812,19 +840,19 @@ async function handleCallback(env, query) {
   }
   if (data === "myorders") {
     await answer();
-    return showMyOrders(env, chatId, userId);
+    return showMyOrders(env, chatId, userId, messageId);
   }
   if (data === "support") {
     await answer();
-    return showSupport(env, chatId);
+    return showSupport(env, chatId, messageId);
   }
   if (data === "apps") {
     await answer();
-    return showApps(env, chatId);
+    return showApps(env, chatId, messageId);
   }
   if (data.startsWith("app:")) {
     await answer();
-    return showApp(env, chatId, Number(data.slice(4)));
+    return showApp(env, chatId, Number(data.slice(4)), messageId);
   }
   if (data.startsWith("resend:")) {
     const orderId = Number(data.slice(7));
@@ -858,9 +886,9 @@ async function handleCallback(env, query) {
       return;
     }
     await answer();
-    if (action === "stock") return showStock(env, chatId);
+    if (action === "stock") return showStock(env, chatId, messageId);
     if (action === "pending") return showPending(env, chatId);
-    if (action === "stats") return showStats(env, chatId);
+    if (action === "stats") return showStats(env, chatId, messageId);
   }
 
   await answer();
