@@ -204,11 +204,10 @@ function mainMenu(env) {
 
 async function showMainMenu(env, chatId, messageId) {
   const send = (e, c, ...rest) => sendOrEdit(e, c, messageId, ...rest);
-  const shop = env.SHOP_NAME || "فروشگاه کانفیگ";
   await send(
     env,
     chatId,
-    `سلام 👋\nبه <b>${esc(shop)}</b> خوش اومدی.\nاز منوی زیر انتخاب کن:`,
+    "👋 درود بر شما، به ربات <b>skynt</b> خوش آمدید 💜\n\n📡 سرویس گذر از تحریم‌ها، ما اینجاییم تا شما را بدون هیچ محدودیتی به شبکه جهانی متصل کنیم 🙂\n\nاز منوی زیر انتخاب کنید:",
     mainMenu(env)
   );
 }
