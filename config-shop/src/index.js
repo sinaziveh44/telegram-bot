@@ -54,6 +54,7 @@ export default {
           { command: "start", description: "شروع و منوی اصلی" },
           { command: "buy", description: "خرید کانفیگ" },
           { command: "myorders", description: "سفارش‌های من" },
+          { command: "apps", description: "نرم‌افزارها" },
           { command: "support", description: "پشتیبانی" },
         ],
       });
@@ -176,6 +177,7 @@ async function clearState(env, userId) {
 function mainMenu(env) {
   return keyboard([
     [{ text: "🛒 خرید کانفیگ", callback_data: "plans" }],
+    [{ text: "📱 نرم‌افزارها", callback_data: "apps" }],
     [
       { text: "📦 سفارش‌های من", callback_data: "myorders" },
       { text: "🛟 پشتیبانی", callback_data: "support" },
@@ -494,6 +496,51 @@ async function showMyOrders(env, chatId, userId) {
   await send(env, chatId, `سفارش‌های اخیرت:\n\n${lines.join("\n\n")}`, keyboard(rows));
 }
 
+async function showApps(env, chatId) {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM apps WHERE active = 1 ORDER BY sort, id"
+  ).all();
+  if (!results.length) {
+    await send(env, chatId, "فعلاً نرم‌افزاری ثبت نشده.", mainMenu(env));
+    return;
+  }
+  const rows = results.map((a) => [{ text: `📱 ${a.title}`, callback_data: `app:${a.id}` }]);
+  rows.push([{ text: "⬅️ بازگشت", callback_data: "menu" }]);
+  await send(env, chatId, "نرم‌افزار موردنظرت رو انتخاب کن:", keyboard(rows));
+}
+
+async function showApp(env, chatId, appId) {
+  const app = await env.DB.prepare("SELECT * FROM apps WHERE id = ? AND active = 1")
+    .bind(appId)
+    .first();
+  if (!app) {
+    await send(env, chatId, "این نرم‌افزار پیدا نشد.", mainMenu(env));
+    return;
+  }
+  const caption = [`<b>${esc(app.title)}</b>`, app.description ? esc(app.description) : null]
+    .filter(Boolean)
+    .join("\n\n");
+  if (app.file_id) {
+    await tg(env, "sendDocument", {
+      chat_id: chatId,
+      document: app.file_id,
+      caption,
+      parse_mode: "HTML",
+      reply_markup: keyboard([[{ text: "⬅️ بازگشت به نرم‌افزارها", callback_data: "apps" }]]),
+    });
+    return;
+  }
+  await send(
+    env,
+    chatId,
+    caption,
+    keyboard([
+      [{ text: "⬇️ دانلود نرم‌افزار", url: app.url }],
+      [{ text: "⬅️ بازگشت به نرم‌افزارها", callback_data: "apps" }],
+    ])
+  );
+}
+
 async function showSupport(env, chatId) {
   const support = env.SUPPORT_USERNAME ? `@${String(env.SUPPORT_USERNAME).replace(/^@/, "")}` : "";
   await send(
@@ -524,6 +571,14 @@ async function adminHelp(env, chatId) {
       "",
       "رساندن موجودی همه پلن‌ها به یک عدد با تکرار آخرین کانفیگ هر پلن:",
       "<code>/fillstock 1000</code>",
+      "",
+      "افزودن نرم‌افزار با لینک دانلود:",
+      "<code>/addapp عنوان|لینک دانلود|توضیحات</code>",
+      "افزودن نرم‌افزار با فایل:",
+      "<code>/addappfile عنوان|توضیحات</code> بعد فایل رو بفرست.",
+      "<code>/applist</code> لیست نرم‌افزارها",
+      "<code>/delapp شناسه</code> حذف نرم‌افزار",
+      "<code>/toggleapp شناسه</code> فعال/غیرفعال کردن نرم‌افزار",
       "",
       "تنظیم کارت پرداخت:",
       "<code>/setcard شماره_کارت|نام صاحب کارت</code>",
@@ -763,6 +818,14 @@ async function handleCallback(env, query) {
     await answer();
     return showSupport(env, chatId);
   }
+  if (data === "apps") {
+    await answer();
+    return showApps(env, chatId);
+  }
+  if (data.startsWith("app:")) {
+    await answer();
+    return showApp(env, chatId, Number(data.slice(4)));
+  }
   if (data.startsWith("resend:")) {
     const orderId = Number(data.slice(7));
     const row = await env.DB.prepare(
@@ -825,6 +888,21 @@ async function handleMessage(env, message) {
     if (state.state === "awaiting_receipt" && (message.photo || text)) {
       return submitReceipt(env, message, Number(state.data));
     }
+    if (state.state === "admin_add_app_file" && isAdmin(env, userId) && message.document) {
+      await clearState(env, userId);
+      const [title, description] = String(state.data).split("|").map((s) => s.trim());
+      const inserted = await env.DB.prepare(
+        "INSERT INTO apps (title, description, file_id) VALUES (?, ?, ?)"
+      )
+        .bind(title, description || null, message.document.file_id)
+        .run();
+      await send(
+        env,
+        chatId,
+        `نرم‌افزار «${esc(title)}» با شناسه ${inserted.meta.last_row_id} اضافه شد. ✅`
+      );
+      return;
+    }
     if (state.state === "admin_add_config" && isAdmin(env, userId) && text) {
       await clearState(env, userId);
       return addConfigs(env, chatId, Number(state.data), text);
@@ -842,6 +920,8 @@ async function handleMessage(env, message) {
       return showMyOrders(env, chatId, userId);
     case "/support":
       return showSupport(env, chatId);
+    case "/apps":
+      return showApps(env, chatId);
     case "/myid":
       await send(env, chatId, `شناسه عددی تو: <code>${userId}</code>`);
       return;
@@ -914,6 +994,78 @@ async function handleMessage(env, message) {
         .bind(planId)
         .run();
       await send(env, chatId, result.meta.changes ? "وضعیت پلن عوض شد. با /stock بررسی کن." : "پلن پیدا نشد.");
+      return;
+    }
+
+    if (command === "/addapp") {
+      const [title, url, ...descParts] = argText.split("|").map((s) => s.trim());
+      if (!title || !/^https?:\/\//i.test(url || "")) {
+        await send(
+          env,
+          chatId,
+          "قالب درست:\n<code>/addapp عنوان|لینک دانلود|توضیحات</code>"
+        );
+        return;
+      }
+      const inserted = await env.DB.prepare(
+        "INSERT INTO apps (title, description, url) VALUES (?, ?, ?)"
+      )
+        .bind(title, descParts.join("|") || null, url)
+        .run();
+      await send(
+        env,
+        chatId,
+        `نرم‌افزار «${esc(title)}» با شناسه ${inserted.meta.last_row_id} اضافه شد. ✅`
+      );
+      return;
+    }
+
+    if (command === "/addappfile") {
+      const [title, ...descParts] = argText.split("|").map((s) => s.trim());
+      if (!title) {
+        await send(
+          env,
+          chatId,
+          "قالب درست:\n<code>/addappfile عنوان|توضیحات</code>\nبعد فایل نرم‌افزار رو بفرست."
+        );
+        return;
+      }
+      await setState(env, userId, "admin_add_app_file", [title, descParts.join("|")].join("|"));
+      await send(env, chatId, `فایل نرم‌افزار «${esc(title)}» رو بفرست.\nبرای لغو: /cancel`);
+      return;
+    }
+
+    if (command === "/applist") {
+      const { results } = await env.DB.prepare("SELECT * FROM apps ORDER BY sort, id").all();
+      if (!results.length) {
+        await send(env, chatId, "هنوز نرم‌افزاری ثبت نشده.");
+        return;
+      }
+      const lines = results.map(
+        (a) =>
+          `#${a.id} ${esc(a.title)} — ${a.active ? "فعال" : "غیرفعال"} — ${a.file_id ? "فایل" : "لینک"}`
+      );
+      await send(env, chatId, lines.join("\n"));
+      return;
+    }
+
+    if (command === "/delapp") {
+      const appId = Number(normalizeDigits(argText).replace(/[^\d]/g, ""));
+      const result = await env.DB.prepare("DELETE FROM apps WHERE id = ?").bind(appId).run();
+      await send(env, chatId, result.meta.changes ? "نرم‌افزار حذف شد. ✅" : "نرم‌افزار پیدا نشد.");
+      return;
+    }
+
+    if (command === "/toggleapp") {
+      const appId = Number(normalizeDigits(argText).replace(/[^\d]/g, ""));
+      const result = await env.DB.prepare("UPDATE apps SET active = 1 - active WHERE id = ?")
+        .bind(appId)
+        .run();
+      await send(
+        env,
+        chatId,
+        result.meta.changes ? "وضعیت نرم‌افزار عوض شد. با /applist بررسی کن." : "نرم‌افزار پیدا نشد."
+      );
       return;
     }
 
