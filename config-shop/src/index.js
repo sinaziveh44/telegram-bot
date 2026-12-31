@@ -470,7 +470,7 @@ async function deliveryLink(env, orderId, config) {
 
 async function serveSubscription(env, orderId, sig, request) {
   const row = await env.DB.prepare(
-    `SELECT o.id, o.config_id, o.updated_at, c.content,
+    `SELECT o.id, o.config_id, o.updated_at, o.usage_baseline, c.content,
             p.data_gb, p.duration_days, p.title AS plan_title
        FROM orders o
        JOIN configs c ON c.id = o.config_id
@@ -500,6 +500,19 @@ async function serveSubscription(env, orderId, sig, request) {
   } catch {
     return new Response("upstream unavailable", { status: 502 });
   }
+
+  // Usage starts from zero for each customer: remember the shared link's
+  // total usage at first fetch and only report the increase since then.
+  const currentUsage = upload + download;
+  let baseline = row.usage_baseline;
+  if (baseline === null || baseline === undefined) {
+    baseline = currentUsage;
+    await env.DB.prepare("UPDATE orders SET usage_baseline = ? WHERE id = ?")
+      .bind(baseline, row.id)
+      .run();
+  }
+  download = Math.max(currentUsage - baseline, 0);
+  upload = 0;
 
   const total = Math.round(Number(row.data_gb || 0) * 1024 ** 3);
   const deliveredAt = Date.parse(String(row.updated_at).replace(" ", "T") + "Z") || Date.now();
