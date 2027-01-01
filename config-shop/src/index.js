@@ -683,6 +683,7 @@ async function resolveAppUrl(url) {
 }
 
 const DEFAULT_APPS = [
+  ["🦅 Skynet Eagle اندروید (Universal)", "https://github.com/sinaziveh44/telegram-bot/releases/download/skynet-eagle-v1.0.0/SkynetEagle_1.0.0_universal.apk", "برنامه رسمی اسکای‌نت با لوگوی عقاب سرسفید؛ نسخه یونیورسال، روی همه دستگاه‌های اندروید ۷ به بالا نصب می‌شود (حدود ۷۵ مگابایت)"],
   ["v2rayNG اندروید (Universal)", "github:2dust/v2rayNG:_universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
   ["PattNG اندروید (Universal)", "github:patterniha/PattNG:_universal.apk", "نسخه یونیورسال؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
   ["Hiddify اندروید (Universal)", "github:hiddify/hiddify-app:Hiddify-Android-universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
@@ -1221,7 +1222,7 @@ async function handleMessage(env, message) {
       await send(
         env,
         chatId,
-        "لیست نرم‌افزارها به‌روز شد ✅\nنسخه‌های اندروید یونیورسال (قابل نصب روی همه دستگاه‌ها) + PattNG اندروید و PattN ویندوز اضافه شدند.\nبا /applist بررسی کن."
+        "لیست نرم‌افزارها به‌روز شد ✅\n🦅 Skynet Eagle در ابتدای لیست قرار گرفت؛ نسخه‌های اندروید یونیورسال (قابل نصب روی همه دستگاه‌ها) + PattNG اندروید و PattN ویندوز هم هستند.\nبا /applist بررسی کن."
       );
       return;
     }
