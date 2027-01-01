@@ -684,12 +684,12 @@ async function resolveAppUrl(url) {
 
 const DEFAULT_APPS = [
   ["🦅 Skynet Eagle اندروید (Universal)", "https://github.com/sinaziveh44/telegram-bot/releases/download/skynet-eagle-v1.0.0/SkynetEagle_1.0.0_universal.apk", "برنامه رسمی اسکای‌نت با لوگوی عقاب سرسفید؛ نسخه یونیورسال، روی همه دستگاه‌های اندروید ۷ به بالا نصب می‌شود (حدود ۷۵ مگابایت)"],
-  ["v2rayNG اندروید (Universal)", "github:2dust/v2rayNG:_universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
-  ["PattNG اندروید (Universal)", "github:patterniha/PattNG:_universal.apk", "نسخه یونیورسال؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
-  ["Hiddify اندروید (Universal)", "github:hiddify/hiddify-app:Hiddify-Android-universal.apk", "نسخه یونیورسال رسمی؛ روی همه دستگاه‌های اندروید نصب می‌شود"],
-  ["Streisand آیفون", "https://apps.apple.com/us/app/streisand/id6450534064", "نسخه رسمی آیفون و آیپد از اپ‌استور"],
-  ["PattN ویندوز", "github:patterniha/PattN:PattN-windows-64.zip", "نسخه رسمی ویندوز ۶۴ بیتی؛ فایل زیپ را استخراج و اجرا کنید"],
-  ["Hiddify ویندوز", "github:hiddify/hiddify-app:Hiddify-Windows-Setup-x64.exe", "نسخه رسمی ویندوز"],
+  ["v2rayNG اندروید (Universal)", "github:2dust/v2rayNG:_universal.apk", "آخرین نسخه رسمی 2.3.15؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["PattNG اندروید (Universal)", "github:patterniha/PattNG:_universal.apk", "آخرین نسخه رسمی 2.4.9-P88؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["Hiddify اندروید (Universal)", "github:hiddify/hiddify-app:Hiddify-Android-universal.apk", "آخرین نسخه رسمی 6.4.0؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["Streisand آیفون", "https://apps.apple.com/us/app/streisand/id6450534064", "آخرین نسخه رسمی آیفون و آیپد از اپ‌استور"],
+  ["PattN ویندوز", "github:patterniha/PattN:PattN-windows-64-desktop.zip", "آخرین نسخه رسمی 8.0.7-P57؛ ویندوز ۶۴ بیتی، فایل زیپ را استخراج و اجرا کنید"],
+  ["Hiddify ویندوز", "github:hiddify/hiddify-app:Hiddify-Windows-Setup-x64.exe", "آخرین نسخه رسمی 6.4.0؛ ویندوز ۶۴ بیتی"],
 ];
 
 async function showApps(env, chatId, messageId) {
