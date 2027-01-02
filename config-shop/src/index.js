@@ -674,9 +674,12 @@ async function resolveAppUrl(url) {
       headers: { "user-agent": "telegram-config-shop", accept: "application/vnd.github+json" },
     });
     const data = await res.json();
-    const asset = (data.assets || []).find(
-      (a) => a.name.endsWith(suffix) && !a.name.includes("fdroid")
+    const assets = (data.assets || []).filter(
+      (a) => !a.name.includes("fdroid") && !a.name.toLowerCase().includes("beta")
     );
+    const asset =
+      assets.find((a) => a.name === suffix) ||
+      assets.find((a) => a.name.endsWith(suffix));
     if (asset) return asset.browser_download_url;
   } catch {}
   return `https://github.com/${owner}/${repo}/releases/latest`;
@@ -687,7 +690,9 @@ const DEFAULT_APPS = [
   ["v2rayNG اندروید (Universal)", "github:2dust/v2rayNG:_universal.apk", "آخرین نسخه رسمی 2.3.15؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
   ["PattNG اندروید (Universal)", "github:patterniha/PattNG:_universal.apk", "آخرین نسخه رسمی 2.4.9-P88؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
   ["Hiddify اندروید (Universal)", "github:hiddify/hiddify-app:Hiddify-Android-universal.apk", "آخرین نسخه رسمی 6.4.0؛ یونیورسال، روی همه دستگاه‌های اندروید نصب می‌شود"],
+  ["Happ Proxy اندروید", "github:Happ-proxy/happ-android:Happ.apk", "آخرین نسخه رسمی 4.13.0؛ فایل رسمی توسعه‌دهنده، روی اندروید ۷ به بالا نصب می‌شود"],
   ["Streisand آیفون", "https://apps.apple.com/us/app/streisand/id6450534064", "آخرین نسخه رسمی آیفون و آیپد از اپ‌استور"],
+  ["Happ Proxy آیفون", "https://apps.apple.com/gh/app/happ-proxy-utility/id6504287215", "آخرین نسخه رسمی 6.7.0 آیفون و آیپد از اپ‌استور (Flyfrog LLC)"],
   ["PattN ویندوز", "github:patterniha/PattN:PattN-windows-64-desktop.zip", "آخرین نسخه رسمی 8.0.7-P57؛ ویندوز ۶۴ بیتی، فایل زیپ را استخراج و اجرا کنید"],
   ["Hiddify ویندوز", "github:hiddify/hiddify-app:Hiddify-Windows-Setup-x64.exe", "آخرین نسخه رسمی 6.4.0؛ ویندوز ۶۴ بیتی"],
 ];
